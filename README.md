@@ -84,7 +84,8 @@ halo and its path on the lake, and the lantern's light left uncovered.
   into a streamable MP4 when browsers can play them (H.264, HEVC; HEVC also
   gets an H.264 copy), encodes anything else (ProRes, DNx) to H.264 at CRF 16,
   saves a poster to `public/videos/posters/`, uploads to R2 and fills in the
-  entry. `--dry-run` does everything but the upload. Needs ffmpeg and curl on
+  entry. For a file already on this computer, skip Drive and the entry and run
+  `node ingest.mjs <key>=<path>`. `--dry-run` does everything but the upload. Needs ffmpeg and curl on
   PATH and `scripts/videos/.env` (from `.env.example`: an R2 API token with
   Object Read & Write on the bucket)
 - **After Effects projects:** with a project open in After Effects, run

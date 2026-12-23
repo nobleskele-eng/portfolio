@@ -114,5 +114,29 @@
     "width": 1440,
     "height": 1080,
     "duration": 3.33
+  },
+  "comm-work": {
+    "sources": [
+      {
+        "src": "https://media.stayvyxed.com/comm-work-491bc30c.mp4",
+        "type": "video/mp4"
+      }
+    ],
+    "poster": "/videos/posters/comm-work.webp",
+    "width": 1440,
+    "height": 1080,
+    "duration": 14.78
+  },
+  "newdrag": {
+    "sources": [
+      {
+        "src": "https://media.stayvyxed.com/newdrag-548332f5.mp4",
+        "type": "video/mp4"
+      }
+    ],
+    "poster": "/videos/posters/newdrag.webp",
+    "width": 1440,
+    "height": 1080,
+    "duration": 16.61
   }
 }
