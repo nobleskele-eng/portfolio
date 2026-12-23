@@ -1,10 +1,12 @@
 /**
- * Brings the bookshelf's videos in from Google Drive and puts them on R2.
+ * Brings the bookshelf's videos in from Google Drive, or from a file on this
+ * computer, and puts them on R2.
  *
  * For each entry in content/videos.json with a `drive` id and no `sources`
  * yet (or each key named on the command line), this:
  *   1. downloads the original from Drive, which only works while the file is
- *      shared as "Anyone with the link", and checks it against `bytes`
+ *      shared as "Anyone with the link", and checks it against `bytes`; a
+ *      key given as key=path uses that file instead and needs no entry yet
  *   2. makes an MP4 the browser can stream: the original video stream is
  *      copied untouched when browsers can play it (H.264, HEVC), and anything
  *      else (ProRes, DNx, 10-bit H.264) is encoded to H.264 at CRF 16 with the
@@ -19,6 +21,7 @@
  *
  *   node ingest.mjs                 every entry not ingested yet
  *   node ingest.mjs wspbae          just these keys, even if already ingested
+ *   node ingest.mjs wspbae=D:/a.mp4 the same, from a file on this computer
  *   node ingest.mjs --dry-run       everything but the upload and write-back
  */
 import { spawnSync } from "node:child_process";
@@ -44,7 +47,16 @@ const POSTER_MAX_W = 1280;
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const only = args.filter((a) => !a.startsWith("--"));
+// each `key` or `key=path` named, with the path of its file if it has one
+const local = new Map();
+const only = args
+  .filter((a) => !a.startsWith("--"))
+  .map((a) => {
+    const eq = a.indexOf("=");
+    if (eq < 0) return a;
+    local.set(a.slice(0, eq), a.slice(eq + 1));
+    return a.slice(0, eq);
+  });
 
 function run(cmd, argv, { quiet = true } = {}) {
   const r = spawnSync(cmd, argv, { encoding: "utf8", maxBuffer: 1 << 26, stdio: quiet ? "pipe" : ["ignore", "inherit", "inherit"] });
@@ -174,7 +186,11 @@ async function uploader() {
 async function main() {
   const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const keys = only.length ? only : Object.keys(manifest).filter((k) => manifest[k].drive && !manifest[k].sources?.length);
-  const unknown = keys.filter((k) => !manifest[k]?.drive);
+  const badKey = [...local.keys()].filter((k) => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(k));
+  if (badKey.length) throw new Error(`keys are lowercase words joined by hyphens, not: ${badKey.join(", ")}`);
+  const noFile = [...local.values()].filter((p) => !existsSync(p));
+  if (noFile.length) throw new Error(`no such file: ${noFile.join(", ")}`);
+  const unknown = keys.filter((k) => !local.has(k) && !manifest[k]?.drive);
   if (unknown.length) throw new Error(`no \`drive\` id in content/videos.json for: ${unknown.join(", ")}`);
   if (!keys.length) {
     console.log("Nothing to ingest: every entry with a `drive` id already has sources.");
@@ -186,10 +202,10 @@ async function main() {
   const reencoded = [];
 
   for (const key of keys) {
-    const entry = manifest[key];
+    const entry = manifest[key] ?? {};
     console.log(`\n${key}`);
-    const src = join(CACHE, `${key}.source`);
-    download(entry.drive, entry.bytes, src);
+    const src = local.get(key) ?? join(CACHE, `${key}.source`);
+    if (!local.has(key)) download(entry.drive, entry.bytes, src);
 
     const info = probe(src);
     console.log(

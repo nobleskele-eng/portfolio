@@ -37,9 +37,11 @@ export const WORKS: Work[] = [
   { slug: "original", shelf: "vfx", group: "Vibe", title: "Original", video: "original" },
   { slug: "wearenotplaying", shelf: "vfx", group: "Jugg", title: "WEARENOTPLAYING", video: "wearenotplaying" },
   { slug: "dontplaybytharules", shelf: "vfx", group: "Jugg", title: "DONTPLAYBYTHARULES", video: "dontplaybytharules" },
+  { slug: "newdrag", shelf: "vfx", group: "Jugg", title: "newdrag", video: "newdrag" },
 
   { slug: "imyeat", shelf: "mograph", title: "IMYEAT", video: "imyeat" },
   { slug: "stay", shelf: "mograph", title: "STAY", video: "stay" },
+  { slug: "comm-work", shelf: "mograph", title: "comm work", video: "comm-work" },
 
   { slug: "bae", shelf: "animation", title: "BAE", video: "bae" },
 

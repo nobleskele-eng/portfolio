@@ -1,6 +1,7 @@
 // Videos the works on the bookshelf play, by key. content/videos.json is
 // written by scripts/videos/ingest.mjs: add an entry with the Drive file's
-// `drive` id and `bytes`, run the script, and it fills in the rest.
+// `drive` id and `bytes`, run the script, and it fills in the rest. A video
+// ingested from a file on disk (`node ingest.mjs key=path`) has no `drive`.
 import data from "./videos.json";
 
 export interface VideoSource {
