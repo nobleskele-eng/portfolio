@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { PERIOD_LABEL, SKY_PLACE } from "@/content/sky";
 import type { HotspotId, Lamp, Layout, PanelId, Pose, WorkerMessage } from "@/lib/shanshui/types";
 import { phaseName, type SkyState } from "@/lib/sky";
+import { onSong, songAt, songMoving } from "@/lib/song-beat";
 import { IntroTitle, TITLE_FIT, titleSvg } from "./introTitle";
 import { InkRenderer, type Hotspot } from "./renderer";
 import { SkyGlyph } from "./SkyGlyph";
@@ -14,6 +15,8 @@ const TALL_BELOW = 0.8;
 const HINT_MS = 3200;
 // Idle frame swaps (person, lake, clouds, record, lantern) are checked at this cadence.
 const IDLE_TICK_MS = 60;
+// While the song plays the picture is redrawn about this often to move to it.
+const SONG_FRAME_MS = 1000 / 30;
 // How much page there is to scroll through while the camera pushes into the
 // corner, in viewport heights.
 const ZOOM_SCROLL_VH = 150;
@@ -412,6 +415,39 @@ export default function Landscape({
     }, IDLE_TICK_MS);
     return () => clearInterval(id);
   }, [ready, reduced]);
+
+  // The song: while it plays (and nothing's open over the picture) the scene
+  // is redrawn to it, 30 times a second at most. Asleep the rest of the time.
+  useEffect(() => {
+    if (!ready || reduced || hidden) return;
+    let raf = 0;
+    let last = 0;
+    const step = (now: number) => {
+      raf = 0;
+      const r = rendererRef.current;
+      if (!r) return;
+      if (now - last >= SONG_FRAME_MS - 4) {
+        last = now;
+        r.setSong(songAt(now));
+        r.render(now);
+      }
+      if (songMoving()) raf = requestAnimationFrame(step);
+    };
+    const wake = () => {
+      if (!raf && songMoving()) raf = requestAnimationFrame(step);
+    };
+    wake();
+    const off = onSong(wake);
+    return () => {
+      off();
+      cancelAnimationFrame(raf);
+      const r = rendererRef.current;
+      if (r) {
+        r.setSong(null);
+        r.render(performance.now());
+      }
+    };
+  }, [ready, reduced, hidden]);
 
   useEffect(() => {
     const r = rendererRef.current;

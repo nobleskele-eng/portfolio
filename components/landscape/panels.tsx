@@ -11,7 +11,8 @@ import {
   NOW_PLAYING_TITLE,
   SPOTIFY_PROFILE,
 } from "@/content/presence";
-import type { ShelfId } from "@/content/projects";
+import { WORKS, type ShelfId, type Work } from "@/content/projects";
+import { readyVideo } from "@/content/videos";
 import { PERIOD_LABEL, SKY_TITLE } from "@/content/sky";
 import { ago } from "@/lib/clock";
 import type { AgentPresence, SpotifyPresence } from "@/lib/presence/types";
@@ -71,23 +72,33 @@ export function LinksPanel({ titleId }: { titleId: string }) {
   );
 }
 
+/** A volume's works that have a video to play. */
+export const filmed = (shelf: ShelfId) => WORKS.filter((w) => w.shelf === shelf && readyVideo(w.video));
+
 /** The bookshelf: the four volumes, or one of them open as an album. */
 export function ProjectsPanel({
   titleId,
   aeProjects,
   book,
   vertical,
+  watching,
   onBook,
+  onWatch,
 }: {
   titleId: string;
   aeProjects: AeProject[];
   book: OpenBook | null;
   vertical: boolean;
+  /** a video's playing over the page */
+  watching: boolean;
   onBook: (book: OpenBook | null) => void;
+  /** plays one of a volume's videos, `index` counting only works that have one */
+  onWatch: (shelf: ShelfId, index: number, from: { x: number; y: number }) => void;
 }) {
   // which volume was last open, so its spine gets focus back
   const last = useRef<ShelfId | null>(null);
   if (book) last.current = book.shelf;
+  const play = (work: Work, from: { x: number; y: number }) => onWatch(work.shelf, filmed(work.shelf).indexOf(work), from);
   return book ? (
     <Album
       titleId={titleId}
@@ -95,11 +106,20 @@ export function ProjectsPanel({
       index={book.index}
       vertical={vertical}
       aeProjects={aeProjects}
+      watching={watching}
+      onPlay={play}
       onIndex={(index) => onBook({ ...book, index })}
       onBack={() => onBook(null)}
     />
   ) : (
-    <Bookshelf titleId={titleId} focusShelf={last.current} onPick={(shelf) => onBook({ shelf, index: 0 })} />
+    <Bookshelf
+      titleId={titleId}
+      focusShelf={last.current}
+      vertical={vertical}
+      watching={watching}
+      onPick={(shelf) => onBook({ shelf, index: 0 })}
+      onPlay={play}
+    />
   );
 }
 

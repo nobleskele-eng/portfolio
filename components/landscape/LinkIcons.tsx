@@ -7,6 +7,8 @@ import type { LinkIcon } from "@/content/links";
  * <InkDefs /> and are shared by the link icons and the song player.
  */
 export const INK = "#2f2c27";
+/** The same ink on a dark ground: paper. */
+export const INK_PALE = "#f3e9d3";
 
 /** Shared SVG filters; render once per page. */
 export function InkDefs() {

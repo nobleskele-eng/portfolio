@@ -328,3 +328,76 @@ body {
     bottom: auto;
   }
 }
+
+/* A work playing over the whole screen (Cinema): its title above, the other
+   works of its volume below, and all the room between for the video. */
+.cinema-stage {
+  background: #14120f;
+}
+
+.cinema-grid {
+  --cinema-top: calc(72px + env(safe-area-inset-top));
+  --cinema-foot: calc(76px + env(safe-area-inset-bottom));
+  --cinema-room: calc(100vh - var(--cinema-top) - var(--cinema-foot));
+  display: grid;
+  height: 100vh;
+  grid-template-rows: var(--cinema-top) minmax(0, 1fr) var(--cinema-foot);
+}
+
+.cinema-grid > header {
+  padding-top: env(safe-area-inset-top);
+}
+
+.cinema-grid > footer {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@supports (height: 1svh) {
+  .cinema-grid {
+    --cinema-room: calc(100svh - var(--cinema-top) - var(--cinema-foot));
+    height: 100svh;
+  }
+}
+
+/* The video's own light, spilling over the ink around it. */
+.cinema-glow {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  filter: blur(40px) saturate(1.4) brightness(0.72);
+}
+
+/* Darker behind the words, whatever the video throws up there. */
+.cinema-shade {
+  background:
+    linear-gradient(to bottom, rgba(16, 14, 11, 0.78), rgba(16, 14, 11, 0.5) 76px, rgba(16, 14, 11, 0) 150px),
+    linear-gradient(to top, rgba(16, 14, 11, 0.7), rgba(16, 14, 11, 0) 130px),
+    radial-gradient(120% 100% at 50% 50%, rgba(16, 14, 11, 0) 45%, rgba(16, 14, 11, 0.55));
+}
+
+/* The bookshelf's window onto the works: a few broad dry-brush strokes. */
+.ink-swath {
+  -webkit-mask: url("/ink/swath.webp") center / 100% 100% no-repeat;
+  mask: url("/ink/swath.webp") center / 100% 100% no-repeat;
+}
+
+/* Brushed on from the left whenever it changes volume. */
+.ink-swath--on {
+  animation: ink-brush-on 520ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+@keyframes ink-brush-on {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-swath--on {
+    animation: none;
+  }
+}

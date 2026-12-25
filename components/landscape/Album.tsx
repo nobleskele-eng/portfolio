@@ -9,13 +9,16 @@ import { readyVideo, type ReadyVideo } from "@/content/videos";
 import { clock } from "@/lib/clock";
 import AeProjectCard from "./AeProjectCard";
 import { HEADING } from "./heading";
-import InkVideo from "./InkVideo";
-import { INK } from "./LinkIcons";
+import { CINEMA_ORIGIN } from "./Cinema";
+import { INK, INK_PALE } from "./LinkIcons";
+import { Loops } from "./Loops";
 
 /**
  * One volume of the bookshelf as an album: a spread per work, its notes on
- * the left leaf and its video on the right (stacked on phones). The arrows,
- * the arrow keys or a swipe turn the page; Esc goes back to the shelf.
+ * the left leaf and its video on the right (stacked on phones), looping
+ * silently until it's picked and bursts open over the whole screen (Cinema).
+ * The arrows, the arrow keys or a swipe turn the page; Esc goes back to the
+ * shelf.
  */
 
 const EASE = [0.22, 0.8, 0.3, 1] as const;
@@ -64,6 +67,38 @@ function Notes({ work, video }: { work: Work; video: ReadyVideo | null }) {
   );
 }
 
+/** The work on this page: its loop, waiting to be opened. */
+function Still({ work, video, maxHeight, playing, onPlay }: { work: Work; video: ReadyVideo; maxHeight: string; playing: boolean; onPlay: (from: { x: number; y: number }) => void }) {
+  return (
+    <button
+      type="button"
+      {...{ [CINEMA_ORIGIN]: "" }}
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        onPlay({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      }}
+      aria-label={`Play ${work.title}`}
+      className="ink-focus group relative mx-auto block overflow-hidden rounded-[3px] bg-[#1f1d1a]"
+      style={{
+        aspectRatio: `${video.width} / ${video.height}`,
+        width: `min(100%, calc(${maxHeight} * ${video.width / video.height}))`,
+        boxShadow: "0 0 0 1px rgba(120, 92, 54, 0.35), 0 8px 18px -10px rgba(40, 28, 14, 0.55)",
+      }}
+    >
+      <Loops works={[work]} playing={playing} />
+      <span
+        aria-hidden
+        className="absolute left-1/2 top-1/2 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full transition-transform duration-200 motion-safe:group-hover:scale-110"
+        style={{ background: "rgba(31, 29, 26, 0.5)", boxShadow: `inset 0 0 0 2px ${INK_PALE}` }}
+      >
+        <svg width="30" height="30" viewBox="0 0 24 24">
+          <path d="M8 5.5 L18.5 12 L8 18.5 Z" filter="url(#ink-edge)" fill={INK_PALE} fillOpacity={0.92} />
+        </svg>
+      </span>
+    </button>
+  );
+}
+
 function NoVideo() {
   return (
     <div
@@ -91,7 +126,9 @@ export default function Album({
   index,
   vertical,
   aeProjects,
+  watching,
   onIndex,
+  onPlay,
   onBack,
 }: {
   titleId: string;
@@ -100,7 +137,10 @@ export default function Album({
   /** the phone's hanging scroll: stack the leaves */
   vertical: boolean;
   aeProjects: AeProject[];
+  /** a video's playing over the page: rest the loop */
+  watching: boolean;
   onIndex: (i: number) => void;
+  onPlay: (work: Work, from: { x: number; y: number }) => void;
   onBack: () => void;
 }) {
   const reduced = useReducedMotion();
@@ -115,10 +155,14 @@ export default function Album({
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
 
-  // the spine that opened this is gone: start keyboard focus here
+  // the spine that opened this is gone: start keyboard focus here, unless a
+  // video's playing over it, which hands focus to its own control afterwards
+  const stillRef = useRef<HTMLDivElement>(null);
+  const watched = useRef(watching);
   useEffect(() => {
-    backRef.current?.focus();
-  }, []);
+    if (!watching) (watched.current ? (stillRef.current?.querySelector<HTMLElement>(`[${CINEMA_ORIGIN}]`) ?? backRef.current) : backRef.current)?.focus({ preventScroll: true });
+    watched.current = watching;
+  }, [watching]);
 
   if (!work) return null;
   const video = readyVideo(work.video);
@@ -175,6 +219,7 @@ export default function Album({
       </div>
 
       <div
+        ref={stillRef}
         style={{ touchAction: "pan-y" }}
         onPointerDown={(e) => {
           swipe.current = (e.target as HTMLElement).closest("[data-no-swipe]") ? null : { x: e.clientX, y: e.clientY };
@@ -213,7 +258,7 @@ export default function Album({
           >
             {vertical ? (
               <div className="flex flex-col gap-5">
-                {video ? <InkVideo video={video} title={work.title} maxHeight={VIDEO_MAX.tall} /> : <NoVideo />}
+                {video ? <Still work={work} video={video} maxHeight={VIDEO_MAX.tall} playing={!watching} onPlay={(from) => onPlay(work, from)} /> : <NoVideo />}
                 <Notes work={work} video={video} />
               </div>
             ) : (
@@ -228,7 +273,7 @@ export default function Album({
                   />
                 </div>
                 <div className="flex min-w-0 items-center justify-center pl-8">
-                  {video ? <InkVideo video={video} title={work.title} maxHeight={VIDEO_MAX.wide} /> : <NoVideo />}
+                  {video ? <Still work={work} video={video} maxHeight={VIDEO_MAX.wide} playing={!watching} onPlay={(from) => onPlay(work, from)} /> : <NoVideo />}
                 </div>
               </div>
             )}

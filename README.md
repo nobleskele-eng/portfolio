@@ -69,13 +69,27 @@ halo and its path on the lake, and the lantern's light left uncovered.
   `public/audio/me-n-you.mp3` on a loop. Browsers block sound until the
   visitor interacts, so the first click, tap or key starts it; the chip sits
   bottom-right, or top-right on the tall layout
+- **The scene moves to the song:** the far hills rise and fall with its
+  frequencies, and each kick sends a ring across the lake and lifts the sun,
+  moon and lantern. The levels are worked out beforehand into
+  `content/song-keyframes.json` and looked up by the song's clock
+  (`lib/song-beat.ts`), so after changing the song run
+  `node scripts/song/keyframes.mjs` (needs ffmpeg), or the scene stays still.
+  How far things move is set by the constants at the top of `renderer.ts`
+- **Shared links:** the title and description are in `app/layout.tsx`, the
+  picture is `app/opengraph-image.jpg`, the icons `app/icon.svg` and
+  `app/apple-icon.png`
 - **Link icons:** ink drawings in `components/landscape/LinkIcons.tsx`, picked
   by each link's `icon` in `content/links.ts`
 - **Bookshelf:** four volumes (VFX, Motion Graphics, Animation, Coding) stand
-  on the shelf; picking one opens it as an album, a spread per work with its
-  notes on the left and its video on the right. Volumes and works are in
-  `content/projects.ts`; a work's `video` is a key in `content/videos.json`.
-  Videos play in the site's own player and the song pauses while one does
+  on the shelf beside a brushstroke window (`Loops.tsx`) that plays silent
+  loops of the works; hovering a volume shows only its own. Picking one opens
+  it as an album, a spread per work. Volumes and works are in
+  `content/projects.ts`; a work's `video` is a key in `content/videos.json`
+- **Opening a video:** ink bursts from where it was clicked, edged in the
+  video's own colours, and opens onto it full screen (`Cinema.tsx`, the burst
+  itself in `inkBurst.ts`). The song pauses until it closes. The brushstroke
+  shape is `public/ink/swath.webp`, made by `scripts/brush/swath.py`
 - **Videos:** hosted on Cloudflare R2 behind `media.stayvyxed.com`. To add one,
   share the Drive file as "Anyone with the link", add
   `"<key>": { "drive": "<file id>", "bytes": <size> }` to
@@ -83,8 +97,10 @@ halo and its path on the lake, and the lantern's light left uncovered.
   `node ingest.mjs`. It downloads the original, copies the streams untouched
   into a streamable MP4 when browsers can play them (H.264, HEVC; HEVC also
   gets an H.264 copy), encodes anything else (ProRes, DNx) to H.264 at CRF 16,
-  saves a poster to `public/videos/posters/`, uploads to R2 and fills in the
-  entry. For a file already on this computer, skip Drive and the entry and run
+  saves a poster to `public/videos/posters/` and a silent 3s loop to
+  `public/videos/previews/`, picks the ink's colours, uploads to R2 and fills
+  in the entry. To start a loop somewhere else, change its `previewAt` (in
+  seconds) and run `node ingest.mjs --previews`. For a file already on this computer, skip Drive and the entry and run
   `node ingest.mjs <key>=<path>`. `--dry-run` does everything but the upload. Needs ffmpeg and curl on
   PATH and `scripts/videos/.env` (from `.env.example`: an R2 API token with
   Object Read & Write on the bucket)

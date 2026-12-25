@@ -21,6 +21,11 @@
  * and the boats) and cycled at 3fps; the clouds drift; the objects, record
  * player, lantern and person are drawn as vectors on top, so they stay crisp at
  * any zoom.
+ *
+ * While the site's song plays the picture moves to it (setSong): the far hills
+ * rise and fall as its equalizer, each kick rings out across the lake, darkens
+ * the mountains' ink for a moment and swells the sun, the moon and the
+ * lantern's light, and the person sways.
  */
 import {
   PLANES,
@@ -41,6 +46,7 @@ import {
   type WorldInfo,
 } from "@/lib/shanshui/types";
 import { moonPath, type Sky, type SkyPoint } from "@/lib/sky";
+import { RING_S, type SongFrame } from "@/lib/song-beat";
 
 // The scene's timeline (the windows in scenes.js, and every duration below)
 // plays this many times faster than written.
@@ -125,6 +131,20 @@ const MOON_SHADOW = "30,45,100";
 // composites over the time limit, drop to lighter bitmaps.
 const SLOW_FRAME_MS = 32;
 const SLOW_FRAMES = 3;
+// The song. The hills it moves are drawn in columns this wide (CSS px), each
+// rising by up to this share of its height above the horizon.
+const HILL_COLUMN = 6;
+const HILL_RISE: Partial<Record<PlaneId, number>> = { sky: 0.26, far: 0.75 };
+// How much darker a kick inks the mountains, how far it swells the lights,
+// and how far it leans the person (a shear) and dips them (a share of height).
+const KICK_INK = 0.4;
+const KICK_LIGHT = 0.32;
+const SWAY = 0.055;
+const DIP = 0.018;
+// A kick's ring on the lake: how wide it gets (world units, at the lake's near
+// edge) and how flat it lies.
+const RING_R = 170;
+const RING_FLAT = 0.24;
 
 /** A pre-rendered bitmap drawn as one op (the lake's reflection, in the intro). */
 interface ImageOp {
@@ -528,6 +548,8 @@ export class InkRenderer {
   private reinkAt = -1;
   private hover: HotspotId | null = null;
   private still = false;
+  /** the site's song right now, while it plays */
+  private song: SongFrame | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = context(canvas);
@@ -997,6 +1019,11 @@ export class InkRenderer {
     if (this.introDone) this.render(now);
   }
 
+  /** Where the site's song is; null lets the picture rest. Shows at the next render. */
+  setSong(song: SongFrame | null) {
+    this.song = this.still ? null : song;
+  }
+
   /** Jumps the intro to its last frame; parts that arrive later draw instantly. */
   skip(now: number) {
     this.skipped = true;
@@ -1221,7 +1248,7 @@ export class InkRenderer {
       ctx.globalAlpha = sunA * (0.6 + 0.4 * ease01(sky.sun.alt / 10));
       ctx.fillStyle = `rgba(${c},0.14)`;
       ctx.beginPath();
-      ctx.arc(x, y, rr * 1.7, 0, 2 * Math.PI);
+      ctx.arc(x, y, rr * (1.7 + 1.5 * KICK_LIGHT * this.kick), 0, 2 * Math.PI);
       ctx.fill();
       ctx.fillStyle = `rgba(${c},0.86)`;
       ctx.beginPath();
@@ -1351,13 +1378,14 @@ export class InkRenderer {
         const p = this.onScreen("sky", m.x, m.y, cam);
         const r = m.r * p.s;
         if (!front) {
-          const halo = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 4.5);
+          const reach = 4.5 * (1 + KICK_LIGHT * this.kick);
+          const halo = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * reach);
           halo.addColorStop(0, `rgba(0,0,0,${moonA})`);
-          halo.addColorStop(1.05 / 4.5, `rgba(0,0,0,${moonA})`);
+          halo.addColorStop(1.05 / reach, `rgba(0,0,0,${moonA})`);
           halo.addColorStop(0.42, `rgba(0,0,0,${0.32 * moonA})`);
           halo.addColorStop(1, "rgba(0,0,0,0)");
           g.fillStyle = halo;
-          g.fillRect(p.x - r * 5, p.y - r * 5, r * 10, r * 10);
+          g.fillRect(p.x - r * reach, p.y - r * reach, r * reach * 2, r * reach * 2);
         }
         // its path across the water, if it's up
         else if (sky.moon.alt > 0) {
@@ -1379,7 +1407,7 @@ export class InkRenderer {
         const p = this.onScreen("objects", (b.x0 + b.x1) / 2, b.y0 + (b.y1 - b.y0) * 0.32, cam);
         const key = lanternKey(this.lamp, now, this.lantern.count, this.still);
         const flick = key.startsWith("lit") ? [1, 0.95, 1.04, 0.97][Number(key.slice(3)) % 4] : 1;
-        const r = (b.x1 - b.x0) * p.s * 2.6 * flick;
+        const r = (b.x1 - b.x0) * p.s * 2.6 * flick * (1 + KICK_LIGHT * this.kick);
         const hole = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
         hole.addColorStop(0, `rgba(0,0,0,${0.9 * k})`);
         hole.addColorStop(0.35, `rgba(0,0,0,${0.55 * k})`);
@@ -1414,6 +1442,110 @@ export class InkRenderer {
     ctx.setTransform(v.s * d, 0, 0, v.s * d, v.ox * d, v.oy * d);
     const b = p.bbox;
     ctx.drawImage(bitmap, b.x0 + dx, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  }
+
+  /* ---------------------------------------------------------------- song */
+
+  private get kick() {
+    return this.song?.kick ?? 0;
+  }
+
+  /** How loud the song is at a share of the way across the screen: bass on the left, treble on the right. */
+  private levelAt(u: number) {
+    const b = (this.song as SongFrame).bands;
+    const f = Math.max(0, Math.min(0.9999, u)) * (b.length - 1);
+    const i = Math.floor(f);
+    const v = b[i] + (b[i + 1] - b[i]) * ease01(f - i);
+    // ridges, so a band lifts a crest rather than a block
+    return v * (0.78 + 0.22 * Math.sin(u * 47) * Math.sin(u * 19 + 1.3));
+  }
+
+  /**
+   * A range of hills as the song's equalizer: drawn in columns, each stretched
+   * up from the horizon by its band. Columns sit on whole device pixels, so no
+   * seams show between them.
+   */
+  private drawHills(ctx: CanvasRenderingContext2D, p: Plane, cam: View, rise: number) {
+    const v = this.view(p.id, cam);
+    const d = this.dpr;
+    const b = p.bbox;
+    const W = ctx.canvas.width;
+    // device px per bitmap px, and where the bitmap starts
+    const k = (v.s * d) / p.res;
+    const left = (b.x0 * v.s + v.ox) * d;
+    const top = (b.y0 * v.s + v.oy) * d;
+    const horizon = Math.min(b.y1, (this.world as WorldInfo).lake.horizon);
+    const foot = Math.round((horizon * v.s + v.oy) * d);
+    const above = (foot - top) / k; // bitmap rows above the horizon
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const step = Math.max(2, Math.round(HILL_COLUMN * d));
+    for (let x = 0; x < W; x += step) {
+      const sx = (x - left) / k;
+      const sw = step / k;
+      if (sx < 0 || sx + sw > p.canvas.width) continue;
+      const h = (foot - top) * (1 + rise * this.levelAt((x + step / 2) / W));
+      ctx.drawImage(p.canvas, sx, 0, sw, above, x, foot - h, step, h);
+    }
+    const below = p.canvas.height - above;
+    if (below > 0) ctx.drawImage(p.canvas, 0, above, p.canvas.width, below, left, foot, p.canvas.width * k, below * k);
+  }
+
+  /** Each kick rings out across the lake: brushed ellipses, spreading and thinning out. */
+  private drawRings(ctx: CanvasRenderingContext2D, cam: View) {
+    const rings = this.song?.rings;
+    if (!rings?.length) return;
+    const w = this.world as WorldInfo;
+    const { horizon, bottom, poly } = w.lake;
+    const v = this.view("water", cam);
+    const d = this.dpr;
+    ctx.save();
+    ctx.setTransform(v.s * d, 0, 0, v.s * d, v.ox * d, v.oy * d);
+    this.lakePath(ctx, cam);
+    ctx.clip();
+    ctx.lineCap = "round";
+    for (const r of rings) {
+      const t = r.age / RING_S;
+      if (t >= 1) continue;
+      // on open water, in front of whatever stands in it: mostly out past the
+      // corner, every third one in among it, where the camera ends up
+      const near = r.n % 3 === 2;
+      const [a0, a1] = near ? [w.focus.x0 + (w.focus.x1 - w.focus.x0) * 0.35, w.focus.x1] : [w.focus.x1 + 130, w.w * 0.98];
+      const x = a0 + (a1 - a0) * hash(r.n * 5.3 + 2);
+      let shore = horizon;
+      for (let i = 0; i < poly.length - 4; i += 2) if (Math.abs(poly[i] - x) <= 3) shore = Math.max(shore, poly[i + 1]);
+      const y = shore + 24 + Math.max(0, Math.min(bottom, w.h) - 40 - shore) * hash(r.n * 3.7 + 1) * 0.9;
+      // nearer ones ring wider
+      const depth = Math.max(0, Math.min(1, (y - horizon) / (bottom - horizon)));
+      const spread = 1 - Math.pow(1 - t, 2.2);
+      const fade = Math.pow(1 - t, 1.6) * r.strength;
+      for (let k = 0; k < 3; k++) {
+        const rad = RING_R * (0.35 + 0.65 * depth) * (spread - k * 0.2);
+        if (rad <= 2) continue;
+        const a = 0.62 * fade * (1 - k * 0.24);
+        // a brush runs dry here and there round the ring
+        const len = rad * 2.1;
+        ctx.setLineDash([len, len * 0.16, len * 0.42, len * 0.1]);
+        ctx.lineDashOffset = -hash(r.n + k * 9.1) * len;
+        ctx.strokeStyle = `rgba(70,66,60,${a})`;
+        ctx.lineWidth = (1 + 1.9 * depth) * (1 - 0.55 * t);
+        ctx.beginPath();
+        ctx.ellipse(x, y, rad, rad * RING_FLAT, 0, 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Leans the person into the beat, one side then the other, from their feet. */
+  private sway(ctx: CanvasRenderingContext2D) {
+    const s = this.song;
+    if (!s || !s.kick || !this.person || this.pose === "sleep") return;
+    const b = this.personBox(false);
+    if (!b) return;
+    const k = s.kick * (this.pose === "wave" ? 1 : 0.4);
+    const lean = (s.beat % 2 ? 1 : -1) * SWAY * k;
+    // y' = foot + (y - foot)(1 - dip); x leans with height above the foot
+    ctx.transform(1, 0, -lean, 1 - DIP * k, lean * b.y1, DIP * k * b.y1);
   }
 
   /**
@@ -1462,12 +1594,20 @@ export class InkRenderer {
         const bmp = this.waterBitmaps[this.waterIndex(now)];
         if (bmp) this.drawPlane(ctx, p, bmp, cam);
         this.drawSunGlade(ctx, cam, now, fade);
+        this.drawRings(ctx, cam);
       } else if (id === "clouds") {
         const shift = (this.cloudStep(now) * CLOUD_DRIFT) % w.cloudTile;
         this.drawPlane(ctx, p, p.canvas, cam, shift);
         this.drawPlane(ctx, p, p.canvas, cam, shift - w.cloudTile);
       } else {
-        this.drawPlane(ctx, p, p.canvas, cam);
+        const rise = HILL_RISE[id];
+        if (this.song && rise) this.drawHills(ctx, p, cam, rise);
+        else this.drawPlane(ctx, p, p.canvas, cam);
+        if (id === "mid" && this.kick > 0.02) {
+          ctx.globalAlpha = KICK_INK * this.kick;
+          this.drawPlane(ctx, p, p.canvas, cam);
+          ctx.globalAlpha = 1;
+        }
         // the sun and moon hang in front of the sky's far range and haze, behind the clouds
         if (id === "sky") this.drawSky(cam, fade);
       }
@@ -1505,6 +1645,7 @@ export class InkRenderer {
       if (this.hover === "person") drawAll(chair.items, HOVER_ALPHA);
     }
     if (this.person) {
+      this.sway(ctx);
       if (this.reinkAt >= 0) {
         const t = (now - this.reinkAt) / 1000;
         const items = this.personItems[`${this.pose}:${frameKey(this.pose, 0, true)}`] || [];
