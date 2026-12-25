@@ -1,20 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from "react";
 import type { ReadyVideo } from "@/content/videos";
 import { clock } from "@/lib/clock";
-import { holdSong, releaseSong } from "@/lib/song-hold";
 
 /**
- * A video on an album page, in its own frame with brushed controls instead
- * of the browser's. It plays here and nowhere else: no links out. While it
- * plays, the site's song is held (see SongPlayer).
+ * The player itself, in its own frame with brushed controls instead of the
+ * browser's. Cinema puts it on the screen, and decides when it starts and when
+ * its controls get out of the way. It plays here and nowhere else: no links
+ * out. Edits are cut to loop, so it loops.
  */
 
 const PAPER = "#f3e9d3";
-// Controls fade out after this long without the pointer moving, while playing.
-const HIDE_MS = 2200;
 const SEEK_S = 5;
+
+export interface VideoHandle {
+  play(): void;
+  toggle(): void;
+  toggleMute(): void;
+  toggleFull(): void;
+  readonly el: HTMLVideoElement | null;
+}
 
 function Icon({ children, size = 22 }: { children: React.ReactNode; size?: number }) {
   return (
@@ -29,42 +35,43 @@ function Icon({ children, size = 22 }: { children: React.ReactNode; size?: numbe
 const PlayGlyph = () => <path d="M8 5.5 L18.5 12 L8 18.5 Z" fill={PAPER} fillOpacity={0.9} />;
 const PauseGlyph = () => <path d="M8.5 5.5 L8.5 18.5 M15.5 5.5 L15.5 18.5" strokeWidth={3} />;
 
-export default function InkVideo({ video, title, maxHeight }: { video: ReadyVideo; title: string; maxHeight: string }) {
+const InkVideo = forwardRef<
+  VideoHandle,
+  {
+    video: ReadyVideo;
+    title: string;
+    /** how much room there is for it */
+    maxHeight: string;
+    /** left alone for a while: fade the controls */
+    quiet: boolean;
+    /** the first frame is there to show */
+    onReady: () => void;
+    onPlaying: (playing: boolean) => void;
+  }
+>(function InkVideo({ video, title, maxHeight, quiet, onReady, onPlaying }, ref) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const holding = useRef(false);
-  const hideTimer = useRef<ReturnType<typeof setTimeout>>();
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(video.duration);
   const [muted, setMuted] = useState(false);
-  const [idle, setIdle] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [full, setFull] = useState(false);
 
-  const hold = () => {
-    if (holding.current) return;
-    holding.current = true;
-    holdSong();
-  };
-  const release = () => {
-    if (!holding.current) return;
-    holding.current = false;
-    releaseSong();
-  };
-
-  // flipping the page (or closing the scroll) unmounts the player: hand the song back
-  useEffect(
-    () => () => {
-      clearTimeout(hideTimer.current);
-      if (holding.current) {
-        holding.current = false;
-        releaseSong();
-      }
-    },
-    [],
-  );
+  // Another work: the same <video> takes its files, because phones only let an
+  // element the visitor has started go on playing with sound.
+  const shown = useRef(video);
+  useEffect(() => {
+    if (shown.current === video) return;
+    shown.current = video;
+    setFailed(false);
+    setWaiting(false);
+    setTime(0);
+    setDuration(video.duration);
+    videoRef.current?.load();
+    play();
+  }, [video]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // a smooth scrubber while playing; timeupdate alone only ticks a few times a second
   useEffect(() => {
@@ -85,29 +92,15 @@ export default function InkVideo({ video, title, maxHeight }: { video: ReadyVide
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  function wake() {
-    setIdle(false);
-    clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => {
-      // keep them up while a control has focus
-      if (!wrapRef.current?.contains(document.activeElement)) setIdle(true);
-    }, HIDE_MS);
+  function play() {
+    videoRef.current?.play().catch(() => setPlaying(false));
   }
 
   function toggle() {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused || v.ended) {
-      // before play(): the click that got us here also reaches SongPlayer's autostart
-      hold();
-      v.play().catch(() => {
-        release();
-        setPlaying(false);
-      });
-    } else {
-      v.pause();
-    }
-    wake();
+    if (v.paused || v.ended) play();
+    else v.pause();
   }
 
   function seek(to: number) {
@@ -134,46 +127,34 @@ export default function InkVideo({ video, title, maxHeight }: { video: ReadyVide
   function retry() {
     setFailed(false);
     videoRef.current?.load();
+    play();
   }
 
+  useImperativeHandle(ref, () => ({
+    play,
+    toggle,
+    toggleMute,
+    toggleFull,
+    get el() {
+      return videoRef.current;
+    },
+  }));
+
+  // Arrows step through the video while one of its controls has focus, instead
+  // of going to the next work; every other key is Cinema's.
   function onKeyDown(e: React.KeyboardEvent) {
-    const t = e.target as HTMLElement;
-    const onButton = t.tagName === "BUTTON";
-    const onRange = t.tagName === "INPUT";
-    let handled = true;
-    switch (e.key) {
-      case " ":
-        if (onButton) return; // the button clicks itself
-        toggle();
-        break;
-      case "k":
-        toggle();
-        break;
-      case "m":
-        toggleMute();
-        break;
-      case "f":
-        toggleFull();
-        break;
-      case "ArrowLeft":
-      case "ArrowRight":
-        if (!onRange) seek(time + (e.key === "ArrowLeft" ? -SEEK_S : SEEK_S));
-        else handled = false; // the scrubber steps itself
-        break;
-      default:
-        return;
-    }
-    // keep arrows from flipping the album's page while the player has them
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.stopPropagation();
-    if (handled) e.preventDefault();
-    wake();
+    if ((e.target as HTMLElement).tagName === "INPUT") return; // the scrubber steps itself
+    e.preventDefault();
+    seek(time + (e.key === "ArrowLeft" ? -SEEK_S : SEEK_S));
   }
 
   const ratio = video.width / video.height;
   const frame: CSSProperties | undefined = full
     ? undefined
     : { aspectRatio: `${video.width} / ${video.height}`, width: `min(100%, calc(${maxHeight} * ${ratio}))` };
-  const showControls = !playing || !idle;
+  const showControls = !playing || !quiet;
   const progress = duration ? (time / duration) * 100 : 0;
 
   return (
@@ -182,29 +163,25 @@ export default function InkVideo({ video, title, maxHeight }: { video: ReadyVide
       role="group"
       aria-label={`Video: ${title}`}
       onKeyDown={onKeyDown}
-      onPointerMove={wake}
-      onFocus={wake}
-      className={`relative mx-auto overflow-hidden bg-[#1f1d1a] ${full ? "flex h-full w-full items-center" : "rounded-[3px]"} ${playing && idle ? "cursor-none" : ""}`}
-      style={{ ...frame, boxShadow: full ? undefined : "0 0 0 1px rgba(120, 92, 54, 0.35), 0 8px 18px -10px rgba(40, 28, 14, 0.55)" }}
+      className={`relative mx-auto overflow-hidden bg-[#14120f] ${full ? "flex h-full w-full items-center" : ""} ${showControls ? "" : "cursor-none"}`}
+      style={{ ...frame, boxShadow: full ? undefined : "0 24px 80px -20px rgba(0, 0, 0, 0.7)" }}
     >
       <video
         ref={videoRef}
         className="block h-full w-full object-contain"
         poster={video.poster}
-        preload="metadata"
+        preload="auto"
+        loop
         playsInline
         onPlay={() => {
-          hold();
           setPlaying(true);
+          onPlaying(true);
         }}
         onPause={() => {
           setPlaying(false);
-          release();
+          onPlaying(false);
         }}
-        onEnded={() => {
-          setPlaying(false);
-          release();
-        }}
+        onLoadedData={onReady}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
@@ -250,7 +227,7 @@ export default function InkVideo({ video, title, maxHeight }: { video: ReadyVide
         </button>
       )}
       {waiting && playing && (
-        <span aria-hidden className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-[#f3e9d3]/60" />
+        <span aria-hidden className="absolute left-1/2 top-1/2 -ml-5 -mt-5 h-10 w-10 rounded-full border-2 border-[#f3e9d3]/60 motion-safe:animate-ping" />
       )}
 
       {failed && (
@@ -308,4 +285,6 @@ export default function InkVideo({ video, title, maxHeight }: { video: ReadyVide
       </div>
     </div>
   );
-}
+});
+
+export default InkVideo;

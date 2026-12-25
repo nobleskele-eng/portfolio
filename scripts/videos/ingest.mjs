@@ -12,9 +12,13 @@
  *      else (ProRes, DNx, 10-bit H.264) is encoded to H.264 at CRF 16 with the
  *      same size and frame rate. HEVC gets an H.264 copy too, for browsers
  *      without HEVC.
- *   3. saves a poster frame to public/videos/posters/<key>.webp
+ *   3. saves a poster frame to public/videos/posters/<key>.webp, and a silent
+ *      few seconds from `previewAt` (seconds in) to public/videos/previews/
+ *      for the bookshelf to loop, with the two colours that stand out most in
+ *      it, which tint the ink the video bursts out of
  *   4. uploads the MP4s to the R2 bucket under content-hashed names
- *   5. writes sources, poster, size and duration back into content/videos.json
+ *   5. writes sources, poster, preview, colours, size and duration back into
+ *      content/videos.json
  *
  * Needs ffmpeg, ffprobe and curl on PATH, and scripts/videos/.env (copy
  * .env.example). Downloads are kept in .cache/ so a re-run skips them.
@@ -23,6 +27,8 @@
  *   node ingest.mjs wspbae          just these keys, even if already ingested
  *   node ingest.mjs wspbae=D:/a.mp4 the same, from a file on this computer
  *   node ingest.mjs --dry-run       everything but the upload and write-back
+ *   node ingest.mjs --previews      only redo the previews and colours (of the
+ *                                   keys named, or all); touches nothing on R2
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -34,6 +40,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
 const MANIFEST = join(ROOT, "content", "videos.json");
 const POSTERS = join(ROOT, "public", "videos", "posters");
+const PREVIEWS = join(ROOT, "public", "videos", "previews");
 const CACHE = join(HERE, ".cache");
 
 // Streams browsers play as they are; anything else is encoded.
@@ -44,9 +51,15 @@ const H264 = ["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "y
 const aac = (channels) => ["-c:a", "aac", "-b:a", `${Math.min(320, 160 * (channels || 2))}k`];
 const POSTER_AT = 0.15;
 const POSTER_MAX_W = 1280;
+// The bookshelf's loops: this long, inside this box, and no heavier than this.
+const PREVIEW_S = 3;
+const PREVIEW_BOX = [640, 480];
+const PREVIEW_KBPS = 1100;
+const PREVIEW_AT = 0.2;
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
+const previewsOnly = args.includes("--previews");
 // each `key` or `key=path` named, with the path of its file if it has one
 const local = new Map();
 const only = args
@@ -128,6 +141,59 @@ function poster(video, at, key) {
   return `/videos/posters/${key}.webp`;
 }
 
+/** A few silent seconds for the bookshelf to loop. */
+function preview(video, at, key) {
+  mkdirSync(PREVIEWS, { recursive: true });
+  const file = join(PREVIEWS, `${key}.mp4`);
+  const [w, h] = PREVIEW_BOX;
+  const fit = `scale=w='min(${w},iw)':h='min(${h},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+  ffmpeg([
+    "-ss", at.toFixed(2), "-t", String(PREVIEW_S), "-i", video, "-an", "-vf", `${fit},fps=30`,
+    "-c:v", "libx264", "-preset", "slow", "-crf", "27", "-maxrate", `${PREVIEW_KBPS}k`, "-bufsize", `${PREVIEW_KBPS}k`,
+    "-pix_fmt", "yuv420p", "-movflags", "+faststart", file,
+  ]);
+  return { path: `/videos/previews/${key}.mp4`, colors: colours(file) };
+}
+
+/**
+ * The two colours that stand out most in a clip: its pixels sorted into hues,
+ * each weighed by how vivid it is, then the strongest hue and the strongest
+ * one well away from it (or a paler cut of the first, in a one-colour clip).
+ */
+function colours(video) {
+  const r = spawnSync("ffmpeg", ["-v", "error", "-i", video, "-vf", "fps=8,scale=48:36", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`ffmpeg couldn't read ${video} for its colours`);
+  const px = r.stdout;
+  const BINS = 24;
+  const bins = Array.from({ length: BINS }, () => ({ n: 0, r: 0, g: 0, b: 0 }));
+  for (let i = 0; i < px.length; i += 3) {
+    const [R, G, B] = [px[i], px[i + 1], px[i + 2]];
+    const max = Math.max(R, G, B);
+    const c = max - Math.min(R, G, B);
+    if (c < 24) continue;
+    const hue = max === R ? ((G - B) / c + 6) % 6 : max === G ? (B - R) / c + 2 : (R - G) / c + 4;
+    const bin = bins[Math.floor((hue / 6) * BINS) % BINS];
+    const w = (c / 255) ** 2;
+    bin.n += w;
+    bin.r += R * w;
+    bin.g += G * w;
+    bin.b += B * w;
+  }
+  // full strength: the brightest channel taken up to 235
+  const vivid = (b) => {
+    const k = 235 / Math.max(b.r, b.g, b.b);
+    return [b.r * k, b.g * k, b.b * k].map(Math.round);
+  };
+  const hex = (c) => `#${c.map((v) => Math.min(255, v).toString(16).padStart(2, "0")).join("")}`;
+  const order = bins.map((b, i) => ({ ...b, i })).sort((a, b) => b.n - a.n);
+  const first = order[0];
+  if (!first.n) return ["#8a8478", "#d8d2c4"]; // black and white: stay ink
+  const apart = (i) => Math.min((i - first.i + BINS) % BINS, (first.i - i + BINS) % BINS);
+  const second = order.find((b) => b.n > first.n * 0.06 && apart(b.i) >= 3);
+  const a = vivid(first);
+  return [hex(a), hex(second ? vivid(second) : a.map((v) => Math.round(v + (255 - v) * 0.45)))];
+}
+
 function sha8(file) {
   return new Promise((resolve, reject) => {
     const h = createHash("sha256");
@@ -183,8 +249,28 @@ async function uploader() {
   };
 }
 
+/** Remakes the previews and colours of videos already ingested. */
+function remakePreviews(manifest) {
+  const keys = only.length ? only : Object.keys(manifest).filter((k) => manifest[k].sources?.length);
+  const unknown = keys.filter((k) => !manifest[k]?.sources?.length);
+  if (unknown.length) throw new Error(`not ingested yet: ${unknown.join(", ")}`);
+  mkdirSync(CACHE, { recursive: true });
+  for (const key of keys) {
+    console.log(`\n${key}`);
+    const entry = manifest[key];
+    const file = join(CACHE, `${key}.h264.mp4`);
+    if (!existsSync(file)) run("curl", ["-L", "--fail", "--retry", "3", "--progress-bar", "-o", file, entry.sources.at(-1).src], { quiet: false });
+    const p = preview(file, entry.previewAt ?? entry.duration * PREVIEW_AT, key);
+    entry.preview = p.path;
+    entry.colors = p.colors;
+    console.log(`  ${p.path} (${Math.round(statSync(join(PREVIEWS, `${key}.mp4`)).size / 1000)} KB), ${p.colors.join(" ")}`);
+  }
+  if (!dryRun) writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 async function main() {
   const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
+  if (previewsOnly) return remakePreviews(manifest);
   const keys = only.length ? only : Object.keys(manifest).filter((k) => manifest[k].drive && !manifest[k].sources?.length);
   const badKey = [...local.keys()].filter((k) => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(k));
   if (badKey.length) throw new Error(`keys are lowercase words joined by hyphens, not: ${badKey.join(", ")}`);
@@ -216,6 +302,7 @@ async function main() {
     const { out, reencoded: re } = makePlayable(src, info, join(CACHE, key));
     if (re) reencoded.push(key);
     const posterPath = poster(out[0].file, entry.posterAt ?? info.duration * POSTER_AT, key);
+    const loop = preview(out[0].file, entry.previewAt ?? info.duration * PREVIEW_AT, key);
 
     if (dryRun) {
       for (const o of out) console.log(`  would upload ${o.file} (${(statSync(o.file).size / 1e6).toFixed(1)} MB, ${o.type})`);
@@ -230,6 +317,8 @@ async function main() {
       ...fresh[key],
       sources,
       poster: posterPath,
+      preview: loop.path,
+      colors: loop.colors,
       width: info.width,
       height: info.height,
       duration: Math.round(info.duration * 100) / 100,

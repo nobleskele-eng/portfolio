@@ -15,20 +15,39 @@ export interface Video {
   bytes?: number;
   /** seconds in for the poster frame */
   posterAt?: number;
+  /** seconds in for the few silent seconds the bookshelf loops */
+  previewAt?: number;
   sources?: VideoSource[];
   poster?: string;
+  preview?: string;
+  /** what stands out most in it: stains the ink it bursts out of */
+  colors?: string[];
   width?: number;
   height?: number;
   duration?: number;
 }
 
 /** A video that's been ingested and can play. */
-export type ReadyVideo = Required<Pick<Video, "sources" | "poster" | "width" | "height" | "duration">>;
+export type ReadyVideo = Required<Pick<Video, "sources" | "poster" | "width" | "height" | "duration">> &
+  Pick<Video, "preview"> & { colors: [string, string] };
+
+// for a video ingested before colours were picked: just ink
+const NO_COLORS: [string, string] = ["#8a8478", "#d8d2c4"];
 
 const VIDEOS = data as Record<string, Video>;
 
+const ready = new Map<string, ReadyVideo>();
+
+/** The same object every time for the same key. */
 export function readyVideo(key: string | undefined): ReadyVideo | null {
-  const v = key ? VIDEOS[key] : undefined;
+  if (!key) return null;
+  const known = ready.get(key);
+  if (known) return known;
+  const v = VIDEOS[key];
   if (!v?.sources?.length || !v.poster || !v.width || !v.height || !v.duration) return null;
-  return { sources: v.sources, poster: v.poster, width: v.width, height: v.height, duration: v.duration };
+  const { sources, poster, preview, width, height, duration } = v;
+  const colors: [string, string] = v.colors?.length === 2 ? [v.colors[0], v.colors[1]] : NO_COLORS;
+  const r: ReadyVideo = { sources, poster, preview, colors, width, height, duration };
+  ready.set(key, r);
+  return r;
 }

@@ -11,7 +11,13 @@
     "poster": "/videos/posters/memories.webp",
     "width": 1920,
     "height": 800,
-    "duration": 50.56
+    "duration": 50.56,
+    "previewAt": 24.5,
+    "preview": "/videos/previews/memories.mp4",
+    "colors": [
+      "#eb9662",
+      "#f4c5a9"
+    ]
   },
   "look-in-my-eyes": {
     "drive": "1KRN0s5q3PZ711pZPwj54FzAGnyITfOYr",
@@ -29,7 +35,13 @@
     "poster": "/videos/posters/look-in-my-eyes.webp",
     "width": 3840,
     "height": 1600,
-    "duration": 34.56
+    "duration": 34.56,
+    "previewAt": 8.4,
+    "preview": "/videos/previews/look-in-my-eyes.mp4",
+    "colors": [
+      "#eb6a1f",
+      "#f4ad84"
+    ]
   },
   "original": {
     "drive": "19kkm8L62SRvEiuLKjqOMl6d5j_qJgVFM",
@@ -43,7 +55,13 @@
     "poster": "/videos/posters/original.webp",
     "width": 1882,
     "height": 800,
-    "duration": 18.56
+    "duration": 18.56,
+    "previewAt": 1.5,
+    "preview": "/videos/previews/original.mp4",
+    "colors": [
+      "#337feb",
+      "#8fb9f4"
+    ]
   },
   "wearenotplaying": {
     "drive": "1nMzyeqHre5UaH38TimYt8YYVE4Avy5CA",
@@ -57,7 +75,13 @@
     "poster": "/videos/posters/wearenotplaying.webp",
     "width": 1440,
     "height": 1080,
-    "duration": 15.33
+    "duration": 15.33,
+    "previewAt": 2.2,
+    "preview": "/videos/previews/wearenotplaying.mp4",
+    "colors": [
+      "#eb0931",
+      "#f4788e"
+    ]
   },
   "dontplaybytharules": {
     "drive": "1fwDsKzvR6Bs9zzfNkJdxMsEb84yF7vbZ",
@@ -71,7 +95,13 @@
     "poster": "/videos/posters/dontplaybytharules.webp",
     "width": 1440,
     "height": 1080,
-    "duration": 15.56
+    "duration": 15.56,
+    "previewAt": 0.6,
+    "preview": "/videos/previews/dontplaybytharules.mp4",
+    "colors": [
+      "#57ebd7",
+      "#eb1f3d"
+    ]
   },
   "imyeat": {
     "drive": "1OOLLOem1lFzZQDw8P-0A-pXYm5FcqHSp",
@@ -85,7 +115,13 @@
     "poster": "/videos/posters/imyeat.webp",
     "width": 1080,
     "height": 1080,
-    "duration": 10
+    "duration": 10,
+    "previewAt": 3.9,
+    "preview": "/videos/previews/imyeat.mp4",
+    "colors": [
+      "#ebdb0d",
+      "#f4eb7a"
+    ]
   },
   "stay": {
     "drive": "1OsQku61bvovjR8_5ickG7dG7vdMboEV-",
@@ -99,7 +135,13 @@
     "poster": "/videos/posters/stay.webp",
     "width": 1440,
     "height": 1080,
-    "duration": 12.67
+    "duration": 12.67,
+    "previewAt": 0.4,
+    "preview": "/videos/previews/stay.mp4",
+    "colors": [
+      "#eb273d",
+      "#3aaaeb"
+    ]
   },
   "bae": {
     "drive": "18XYOQW8VwotsXDw4RnAenFHIwdHTa9rx",
@@ -113,7 +155,13 @@
     "poster": "/videos/posters/bae.webp",
     "width": 1440,
     "height": 1080,
-    "duration": 3.33
+    "duration": 3.33,
+    "previewAt": 0,
+    "preview": "/videos/previews/bae.mp4",
+    "colors": [
+      "#eb5417",
+      "#c715eb"
+    ]
   },
   "comm-work": {
     "sources": [
@@ -125,7 +173,13 @@
     "poster": "/videos/posters/comm-work.webp",
     "width": 1440,
     "height": 1080,
-    "duration": 14.78
+    "duration": 14.78,
+    "previewAt": 0.3,
+    "preview": "/videos/previews/comm-work.mp4",
+    "colors": [
+      "#18eb0e",
+      "#daeb3a"
+    ]
   },
   "newdrag": {
     "sources": [
@@ -137,6 +191,12 @@
     "poster": "/videos/posters/newdrag.webp",
     "width": 1440,
     "height": 1080,
-    "duration": 16.61
+    "duration": 16.61,
+    "previewAt": 1.2,
+    "preview": "/videos/previews/newdrag.mp4",
+    "colors": [
+      "#eb3a51",
+      "#f4939f"
+    ]
   }
 }

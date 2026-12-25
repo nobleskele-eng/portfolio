@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { followSong } from "@/lib/song-beat";
 import { HOLD_SONG, RELEASE_SONG } from "@/lib/song-hold";
 import { SONG } from "@/content/song";
 import { INK } from "./LinkIcons";
@@ -65,6 +66,9 @@ export default function SongPlayer() {
       window.removeEventListener(RELEASE_SONG, onRelease);
     };
   }, []);
+
+  // the landscape moves to it
+  useEffect(() => (audioRef.current ? followSong(audioRef.current) : undefined), []);
 
   function toggle() {
     const a = audioRef.current;
